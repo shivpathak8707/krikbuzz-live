@@ -86,7 +86,7 @@ Run `npm run dev` with MongoDB available and PORT=3000. Vite proxies /api and /w
 - [x] Optional three-highlight innings recap. Commentary and recap use constrained selection or labeled rules. Ask computes supported statistics locally and can use Groq to choose between verified phrasings.
 - [x] `npm test` runs scoring tests, API integration, restart, reconnect and 50-client checks using an isolated temporary MongoDB and injected mock providers. It never connects to your configured database.
 - [x] `npm run build` then `npm run smoke` uses installed Microsoft Edge and a temporary database. It checks three viewport widths and fan flows.
-- [ ] Production capacity testing and deployment remain pending. Redis is omitted.
+- [x] Production deployment is complete on Render Free. Full production capacity testing remains pending. Redis is omitted.
 
 Chat is public. With Groq configured, the provider receives message text for moderation and generated match facts for selections. A local normalized blocklist runs first. If the provider fails, times out, returns an invalid verdict or is disabled, the server applies that blocklist and restricts characters. Blocked messages return 422. The filter may miss obfuscated or multilingual abuse and may reject innocent terms. Five attempts per fan per rolling ten seconds include blocked submissions. Review moderation before public use.
 
