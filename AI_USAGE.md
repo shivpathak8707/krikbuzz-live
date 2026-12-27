@@ -1,0 +1,12 @@
+﻿# AI assistance
+
+OpenAI Codex read the supplied brief, inspected the empty repository, designed and wrote the application, tests, container setup and documentation, ran local tools and reviewed browser screenshots. Codex used the results to revise the MongoDB test dependency, replay recovery, chart labels and local setup. Codex also verified the Groq integration using isolated simulated deliveries and synthetic chat. No independent human review is claimed.
+
+The runtime can call Groq for moderation and constrained cricket commentary and highlight selection. The application computes all statistics. The model cannot submit scores, write to MongoDB, execute tools, or supply arbitrary text for display. Ask the Match uses a deterministic allowlist. Default tests inject explicit mock or unavailable providers and use real temporary MongoDB instances. No credentials, private datasets or real sports feeds are bundled.
+
+
+Codex also implemented the installable scorecard, browser speech controls, VAPID subscriptions and commentary batching. The initial live single-delivery verification predates batching. The new live batch probe received HTTP 429 and returned four rule-based lines. Mocked batch tests cover valid and fabricated lines. Browser tests use synthetic speech and push data. Real microphone input and external push delivery require a consenting device. The application sends transcript text to its own Ask endpoint. Browser speech services may separately process audio.
+
+After the cooldown, the running local simulator persisted four consecutive Groq lines at sequences 1711 through 1714. The next request received another HTTP 429 with an 864-second cooldown. This verified successful live batching and honest fallback under quota pressure. It does not establish sustained coverage.
+
+For the Render preparation, Codex reviewed the mandatory contracts, added the two-service Blueprint, isolated database bootstrap and web credentials, and extended automated checks for overlapping simulation ticks. Local Docker rehearsals use temporary credentials. No paid infrastructure or cloud deployment was used for these checks.

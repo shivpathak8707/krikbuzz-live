@@ -1,0 +1,66 @@
+﻿# Review only until explicitly approved. Applying this creates paid resources.
+services:
+  - type: pserv
+    name: krikbuzz-mongo
+    runtime: docker
+    branch: main
+    region: singapore
+    plan: standard
+    numInstances: 1
+    autoDeployTrigger: "off"
+    dockerfilePath: ./Dockerfile.mongo
+    dockerContext: .
+    disk:
+      name: mongo-data
+      mountPath: /data/db
+      sizeGB: 10
+    envVars:
+      - key: PORT
+        value: "27017"
+      - key: MONGO_INITDB_ROOT_USERNAME
+        value: krikbuzzAdmin
+      - key: MONGO_INITDB_ROOT_PASSWORD
+        generateValue: true
+      - key: MONGO_APP_PASSWORD
+        generateValue: true
+
+  - type: web
+    name: krikbuzz-live
+    runtime: docker
+    branch: main
+    region: singapore
+    plan: starter
+    numInstances: 1
+    autoDeployTrigger: "off"
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: MONGO_HOST
+        fromService:
+          type: pserv
+          name: krikbuzz-mongo
+          property: host
+      - key: MONGO_APP_PASSWORD
+        fromService:
+          type: pserv
+          name: krikbuzz-mongo
+          envVarKey: MONGO_APP_PASSWORD
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+      - key: GROQ_API_KEY
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false

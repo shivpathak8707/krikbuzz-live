@@ -1,0 +1,122 @@
+﻿# Krikbuzz Live
+
+A simulated India vs Australia T20 match for AccioJob India AI Open Round 2. All play, results and lineups are fictional. React, Vite and Tailwind run on top of Express, native ws and Mongoose.
+
+## Run locally with Node 24
+
+From the repository root in PowerShell, run
+
+```powershell
+npm.cmd ci
+npm.cmd run build
+npm.cmd run local
+```
+
+Open http://127.0.0.1:3000. No keys are required. The local launcher uses a real MongoDB 7.0.24 process bound to loopback, downloads its binary on first use (about 600 MB on Windows), and stores the database and generated JWT secret in ignored .local/. Stop with Ctrl+C. Keep .local private. This launcher overrides MONGODB_URI and is for local use only.
+
+Select **Sign in → New fan? Create an account**. Use a separate test address you control, a non-sensitive display name and a unique password of 8 or more characters (72 bytes maximum). There are no seeded credentials. To exercise the admin endpoint in a managed development database, create an account first, then as database operator run the following in mongosh against the app database using that account's normalized email.
+
+```js
+db.users.updateOne({email:"your-account@example.org"},{$set:{role:"admin"}})
+```
+
+Use the returned login token as `Authorization: Bearer <token>`. The server reloads roles on each authenticated request.
+
+## Managed MongoDB and hot reload
+
+Copy .env.example to .env and set the following values. Generate a random JWT signing secret in a password manager. Keep it out of source control.
+
+| Variable | Purpose |
+|---|---|
+| JWT_SECRET | Required for start/dev and Compose. Use a random secret of at least 32 characters. |
+| MONGO_HOST and MONGO_APP_PASSWORD | Private MongoDB hostname without port and app password. Take precedence over MONGODB_URI outside local mode. |
+| MONGO_INITDB_ROOT_USERNAME and MONGO_INITDB_ROOT_PASSWORD | Database bootstrap only. Never provide the root password to Express. |
+| MONGODB_URI | Persistent MongoDB URI including database name. Defaults to mongodb://127.0.0.1:27017/krikbuzz. Use authentication and TLS for externally hosted MongoDB. See the private network limitations below. |
+| PORT | Express port, default 3000. Compose maps this host port to 3000. |
+| GROQ_API_KEY | Optional. Enables Groq moderation and grounded commentary and highlight selection. |
+| GROQ_MODEL | Optional model ID, default openai/gpt-oss-20b. Choose a model available to your account. |
+| VAPID_PUBLIC_KEY | Public application server key used by the browser. |
+| VAPID_PRIVATE_KEY | Matching secret signing key for Web Push. Keep server-side only. |
+| VAPID_SUBJECT | Contact URI such as mailto:ops@example.org. Set a monitored address. |
+| GROQ_RETRY_AT_MS | Optional Unix timestamp in milliseconds to preserve a provider cooldown during a restart. |
+| TRUST_PROXY_HOPS | Optional fixed count of trusted proxy hops for IP limits. Leave empty for direct connections. Restrict origin access before enabling. |
+
+Run `npm run dev` with MongoDB available and PORT=3000. Vite proxies /api and /ws. For a different backend port, adjust vite.config.js. Use `npm run build` followed by `npm start` for the same-origin production server.
+
+## Verification and status
+
+- [x] Persistent match, innings reset, batting/bowling, extras, replay, commentary and fan UI.
+- [x] Fan/admin authorization, chat, Ask, predictions and all-round leaderboard.
+- [x] Optional three-highlight innings recap. Commentary and recap use constrained selection or labeled rules. Ask uses only deterministic supported intents.
+- [x] `npm test` runs scoring tests, API integration, restart, reconnect and 50-client checks using an isolated temporary MongoDB and injected mock providers. It never connects to your configured database.
+- [x] `npm run build` then `npm run smoke` uses installed Microsoft Edge and a temporary database. It checks three viewport widths and fan flows.
+- [ ] Production capacity testing and deployment remain pending. Redis is omitted.
+
+Chat is public. With Groq configured, the provider receives message text for moderation and generated match facts for selections. A local normalized blocklist runs first. If the provider fails, times out, returns an invalid verdict or is disabled, the server applies that blocklist and restricts characters. Blocked messages return 422. The filter may miss obfuscated or multilingual abuse and may reject innocent terms. Five attempts per fan per rolling ten seconds include blocked submissions. Review moderation before public use.
+
+## Deployment
+
+For a local container stack, set JWT_SECRET in .env and run `docker compose up --build`. Open http://127.0.0.1:3000. Compose keeps MongoDB private on the project network with a named volume. Use `docker compose down` to stop and retain data.
+
+For hosting, build with `docker build -t krikbuzz-live .` and configure a single always-on container with a persistent managed MongoDB, JWT_SECRET and platform PORT. The non-root image serves dist, /api and /ws on 0.0.0.0. Terminate TLS at the ingress, forward WebSocket upgrades, set idle timeout above 40 seconds, use /api/health for liveness and configure restart on failure. Disable scale-to-zero and overlapping replicas. Back up MongoDB and monitor disk capacity and delivery lag. See ARCHITECTURE.md for scaling and failure modes.
+
+
+## Groq diagnostics
+
+Both server launchers resolve the root .env by module path. Existing process variables take precedence. Restart after changing configuration. Use node verify-groq.js for an opt-in integration check that spends a few Groq requests with synthetic chat and an isolated MongoDB. It validates grounded Ask responses locally, two moderation verdicts, recap selection, and a persisted commentary update over WebSocket. No real fan history is needed.
+
+Groq commentary uses model-composed lines from verified delivery phrases. Rule-based indicates a local fallback. Existing commentary remains unchanged. HTTP errors produce status-only warnings. A 404 can indicate an unavailable model. On 429 the service honors Retry-After or waits 60 seconds. At the normal simulator cadence the four-delivery batches use about six commentary requests per minute, down from 24. The first item can wait eight seconds for a batch plus provider latency. The score is broadcast immediately. Incomplete responses, timeouts, rate limits and validation failures are logged separately without model content or credentials. Quotas can cause fallback even with a valid key.
+
+## Install and use the bonus features
+
+Run `npm run build` and `npm run local`, then visit http://127.0.0.1:3000. Use HTTPS on other devices. The production build enables service workers. Vite development mode keeps them off.
+
+- **Offline scorecard**. Visit online once and wait for the live score. Install from the browser menu or the Install button when offered. On iOS use Share → Add to Home Screen. Reload offline to see the saved scorecard, delivery time and offline status. Reconnection resumes from the saved sequence. The app stores the last 32 public deliveries locally. Clearing site storage removes the cache. Chat, authentication, predictions and Ask require connectivity.
+- **Voice**. Sign in, select Ask the Match and press the microphone. A final English transcript submits automatically to the same authenticated Ask endpoint. Listen reads a response aloud when speech synthesis is available. Recognition can use the browser vendor’s cloud service. Text entry remains available without microphone support or permission.
+- **Wicket alerts**. Sign in, choose Wicket alerts and grant notification permission on a supported browser. Turn off wicket alerts unsubscribes the device. Alerts continue across logout until switched off or browser permission is revoked. On iOS use the installed Home Screen app. The local launcher creates a persistent VAPID pair in ignored .local/vapid.json and uses a development contact. Set VAPID_SUBJECT to a real contact for delivery testing.
+- **Hosted setup**. Generate a dedicated pair once with the installed web-push library using the following command in a private terminal. It writes an ignored file without printing keys and refuses to overwrite it. Transfer the two values to your hosting secret manager and set VAPID_SUBJECT. Keep the same keys across restarts. Key rotation requires users to resubscribe. Push remains disabled on managed servers without configuration.
+
+```powershell
+node --input-type=module -e "import {generateVAPIDKeys} from 'web-push';import {writeFileSync} from 'node:fs';writeFileSync('.env.vapid',JSON.stringify(generateVAPIDKeys()),{flag:'wx',mode:0o600})"
+```
+
+To verify actual device delivery, enable alerts and background the app for a simulated wicket. Check for one notification showing the dismissed batter and updated team score. Disable alerts and check the next wicket. Automated tests use a local transport and synthetic browser events, so they do not certify remote push delivery or microphone hardware.
+
+## Render handoff
+
+[render.yaml](render.yaml) is an unapplied Blueprint. Applying it provisions paid resources. Use only after deployment approval. Keep the repository root as the build context for both services, branch main, workspace shared, region Singapore, one instance per service, auto-deploy off. Do not connect pull request previews to the production database.
+
+| Setting | Web | Database |
+|---|---|---|
+| Type and name | Web Service, krikbuzz-live | Private Service, krikbuzz-mongo |
+| Instance | Starter | Standard |
+| Runtime | Docker, ./Dockerfile | Docker, ./Dockerfile.mongo |
+| Start | Image CMD, no override | Image CMD, no override |
+| Port | 10000 | 27017, private only |
+| Health | /api/health | Private TCP port |
+| Disk | None | mongo-data, 10 GB at /data/db |
+
+1. Review the Blueprint or use its exact values manually. The official MongoDB 8.0 entrypoint creates the administrator and a dedicated krikbuzz readWrite user on the first **empty** disk. Keep generated MONGO_INITDB_ROOT_PASSWORD and MONGO_APP_PASSWORD distinct and backed up in a secret manager. Changing Render variables alone does not change credentials already stored on disk. Coordinate rotations with MongoDB user updates.
+2. For manual setup start the database first. Copy its Internal hostname without the port to MONGO_HOST. Supply only the application password as MONGO_APP_PASSWORD on the web service. The Blueprint links both through fromService. Leave MONGODB_URI and LOCAL_ONLY unset. Use NODE_ENV=production, PORT=10000, TRUST_PROXY_HOPS=1 and a persistent random JWT_SECRET. Confirm the trusted proxy count through the actual ingress before relying on IP limits.
+3. Supply GROQ_API_KEY, GROQ_MODEL=openai/gpt-oss-20b and a dedicated persistent VAPID pair and subject following the key instructions above. The Render startup path checks the pair and contact. Never paste secrets into the Blueprint, browser, issue tracker or Git. Never regenerate VAPID on each boot.
+4. After approval and launch, check the assigned HTTPS hostname, GET /api/health, the demo sequence over several seconds, and wss://<assigned-host>/ws?matchId=demo&since=<latest-seq>. Verify replay, signup and chat with a disposable fan account. Keep admin testing in an isolated development database. Do not promote a public test login. Check push registration on the final origin.
+5. Keep one paid web instance always on. A database restart interrupts scoring. The web process exits on tick failure and resumes the last durable sequence when restarted. Test authenticated backups and restores, track disk utilization and alert on stalled sequences. The 10 GB volume has finite retention with continuous full snapshots. Private MongoDB uses authentication on the internal network without MongoDB-level TLS. Do not expose port 27017 publicly.
+
+Render references include [MongoDB disks](https://render.com/docs/deploy-mongodb), [private networking](https://render.com/docs/private-network), [WebSocket transport](https://render.com/docs/websocket) and [Blueprint fields](https://render.com/docs/blueprint-spec).
+
+## Round 2 contract audit
+
+| Route | Behavior |
+|---|---|
+| GET /api/health | Returns {"status":"ok"} for process liveness |
+| POST /api/auth/signup and /api/auth/login | email and password, plus name at signup. Return token and user. Signup ignores role. |
+| GET /api/matches | Includes demo with live scorecards and next target |
+| GET /api/matches/:id/balls?since=N | All later deliveries in ascending order under balls |
+| WS /ws?matchId=demo&since=N | Replay followed by live ball messages with integer seq. Commentary follows separately. |
+| POST /api/matches/:id/predictions | Bearer, innings, over and bucket. Optional round protects against stale picks. Unique until reset. Awards 10/3/0. |
+| GET /api/matches/:id/leaderboard | Top 50 settled totals across rounds |
+| POST /api/matches/:id/chat | Bearer and text, persisted and broadcast. 422 for blocked content and 429 after five attempts per ten seconds. |
+| POST /api/matches/:id/ask | Bearer and question, verified answer or refusal |
+| POST /api/matches/:id/simulate | Admin bearer only, advances one delivery |
+
+Use demo for :id. Browser features include scorecards, batting and bowling, over totals, latest-first commentary, connection status, loading and empty states, chat, predictions, rankings and Ask. The simulator covers the documented cricket subset. Desktop and mobile viewport checks do not replace a manual accessibility audit.
