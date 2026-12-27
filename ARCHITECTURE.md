@@ -30,7 +30,7 @@ Closing an over or ending an innings settles all outstanding picks for that over
 
 ## Replay
 
-1. The client fetches /api/matches and recent history. GET /api/matches/demo/balls?since=N streams an ascending JSON array inside a balls object through the latest committed high-water mark. The UI retains 240 recent deliveries. MongoDB retains full history.
+1. The client fetches /api/matches and recent history. GET /api/matches/demo/balls?since=N streams an ascending JSON array inside a balls object through the latest committed high-water mark. The UI retains 240 recent deliveries. MongoDB retains full history unless bounded retention is configured.
 2. The WebSocket at /ws?matchId=demo&since=N snapshots that mark and starts buffering broadcasts synchronously. It streams matching persisted balls through the mark in batches of 100.
 3. It drains the buffered events before switching to direct sends. Only ball events advance the cursor. Later commentary patches use the same seq. Reconnect refreshes chat, standings and recent commentary.
 4. The browser discards duplicates, reconnects on gaps and resumes with its last accepted seq. Ping/pong detects inactive clients. Slow consumers exceeding queue or buffer thresholds disconnect and recover from storage.
@@ -62,8 +62,18 @@ GET /api/matches/demo/push/key returns only the public VAPID key. Authenticated 
 
 With Groq configured, live commentary batches at four deliveries or eight seconds, whichever comes first. One ordered response is parsed as a JSON array or individual lines. Each item must pass the original delivery-specific checks. An incorrect batch length invalidates the batch. The score and plain delivery facts are available before any model work. HTTP 429 activates the provider cooldown. During that interval the local fallback is explicitly labeled. Aggregate quota depends on token usage as well as request count.
 
-## Render topology and handoff
+## Archived paid Render topology and handoff
 
-The unapplied Blueprint runs the non-root production web image behind Render HTTPS/WSS ingress, plus one MongoDB private service in the same workspace and region. Both API and WebSocket upgrades use the web process port. The database binds internally to 27017, authenticates the dedicated readWrite user in krikbuzz and persists /data/db on a 10 GB disk. Web startup waits up to 60 seconds for a private database. The root credential stays with MongoDB. Internal MongoDB traffic has no application-layer TLS. Service secrets belong in Render environment settings. Stable VAPID key pairs are checked at startup on Render.
+The separate render.paid.yaml Blueprint runs the non-root production web image behind Render HTTPS/WSS ingress, plus one MongoDB private service in the same workspace and region. Both API and WebSocket upgrades use the web process port. The database binds internally to 27017, authenticates the dedicated readWrite user in krikbuzz and persists /data/db on a 10 GB disk. Web startup waits up to 60 seconds for a private database. The root credential stays with MongoDB. Internal MongoDB traffic has no application-layer TLS. Service secrets belong in Render environment settings. Stable VAPID key pairs are checked at startup on Render.
 
 A brief rolling web revision overlap can produce an attempted insert at the same sequence. The unique index chooses the stored event. A losing tick adopts and broadcasts the persisted suffix, without duplicate push dispatch. This protects continuity during handoff. It does not coordinate chat, in-memory limits, commentary broadcasts or prediction writes across multiple workers. Keep the steady-state replica count at one. Single-disk maintenance can interrupt the feed. Health checks are liveness probes and operators must monitor actual sequence progression.
+
+## Free submission topology
+
+The default render.yaml builds one Docker web service on Render Free. The same Express process serves the Vite bundle, HTTP API and WebSocket upgrades over Render HTTPS/WSS. It uses a TLS Atlas SRV URI from MONGODB_URI, a ten-connection application pool on Render and a 30-second server selection timeout. Atlas contains all durable match and account state. JWT and VAPID material lives in persistent Render environment settings. The app uses no Render disk. No simulated time advances during idle sleep. On wake the latest persisted ball, pending settlement and unfinished commentary repair restore processing.
+
+## History retention and reconnect
+
+BALL_RETENTION_COUNT defaults to 36000 in the free Blueprint only. An absent or zero setting preserves legacy history. A valid nonzero setting protects at least 240 and at most 36000 recent sequence positions. On startup, round completion and every 120 deliveries a background job finds the last terminal result at or before the protected boundary, strictly before the latest round. It deletes only the older prefix ending at that result. No generic TTL index expires individual deliveries. Active HTTP and socket history readers can defer pruning within the process. Cleanup failures are retried at the next scheduled opportunity. No user, chat, prediction, ranking or push records are deleted by this job.
+
+Requests inside the window get complete ordered replay. For an older cursor, the server returns the retained suffix in ascending sequence. On a gap the browser resets its cursor and loads a current scorecard and recent history. Deleted history cannot be replayed. The API never renumbers deliveries. The free tier bounds simulator storage but unrelated write volume and index growth still require monitoring. See README for operational limits.

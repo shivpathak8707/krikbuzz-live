@@ -10,3 +10,5 @@ Codex also implemented the installable scorecard, browser speech controls, VAPID
 After the cooldown, the running local simulator persisted four consecutive Groq lines at sequences 1711 through 1714. The next request received another HTTP 429 with an 864-second cooldown. This verified successful live batching and honest fallback under quota pressure. It does not establish sustained coverage.
 
 For the Render preparation, Codex reviewed the mandatory contracts, added the two-service Blueprint, isolated database bootstrap and web credentials, and extended automated checks for overlapping simulation ticks. Local Docker rehearsals use temporary credentials. No paid infrastructure or cloud deployment was used for these checks.
+
+For the free submission, Codex preserved the paid Blueprint, prepared a single free web service configuration, and added opt-in completed-round cleanup and restart/replay tests. Tests use isolated databases and simulated providers. No automated login, credential ping or cloud provisioning is part of the application.

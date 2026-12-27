@@ -1,4 +1,5 @@
-﻿import { batchCommentary } from './batch.js'
+﻿import { retention } from './retention.js'
+import { batchCommentary } from './batch.js'
 import { groq } from './groq.js'
 import { notifyWicket } from './push.js'
 import { WebSocketServer } from 'ws'
@@ -13,6 +14,7 @@ export function cursor(value = '0') {
     : -1
 }
 export async function feed(server, provider, config) {
+  const history = retention()
   let last = await Ball.findOne().sort({ seq: -1 }).lean()
   const sockets = new WebSocketServer({ server, path: '/ws', maxPayload: 1024 })
   function send(ws, data) {
@@ -38,6 +40,7 @@ export async function feed(server, provider, config) {
       return ws.close(1008)
     ws.alive = true
     ws.on('pong', () => (ws.alive = true))
+    const release = history.protect(seq)
     ws.queue = []
     try {
       while (seq < high && ws.readyState === 1) {
@@ -57,6 +60,8 @@ export async function feed(server, provider, config) {
       ws.queue = null
     } catch {
       ws.terminate()
+    } finally {
+      release()
     }
   })
   const pulse = setInterval(() => {
@@ -109,6 +114,7 @@ export async function feed(server, provider, config) {
       .cursor())
       await annotate(ball)
   }
+  history.schedule(last)
   repair().catch(console.error)
   let pushQueue = Promise.resolve()
   let pending = last?.closed ? last : null
@@ -144,6 +150,7 @@ export async function feed(server, provider, config) {
           .catch(() => console.warn('Push dispatch failed'))
       }
       annotate(last, liveProvider).catch(console.error)
+      if (last.seq % 120 === 0 || last.state.result) history.schedule(last)
       if (last.closed) {
         pending = last
         await settle(last)
@@ -157,6 +164,7 @@ export async function feed(server, provider, config) {
     serialize,
     emit,
     current: () => last,
+    protectHistory: history.protect,
     stop() {
       clearInterval(pulse)
       for (const ws of sockets.clients) ws.terminate()

@@ -24,11 +24,13 @@ try {
           authSource: 'krikbuzz',
           serverSelectionTimeoutMS: 60000,
         }
-      : {},
+      : RENDER === 'true'
+        ? { serverSelectionTimeoutMS: 30000, maxPoolSize: 10 }
+        : {},
   )
 } catch {
   console.error(
-    'MongoDB startup failed. Verify private hostname, credentials and database readiness.',
+    'MongoDB startup failed. Verify hostname, IP access list, credentials and database readiness.',
   )
   process.exit(1)
 }

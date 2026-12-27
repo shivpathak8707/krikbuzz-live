@@ -128,7 +128,12 @@ export async function createApp(secret, provider = groq) {
       }
       yield ']}'
     }
-    await pipeline(Readable.from(history()), res)
+    const release = live.protectHistory(since)
+    try {
+      await pipeline(Readable.from(history()), res)
+    } finally {
+      release()
+    }
   })
   api.get('/leaderboard', async (req, res) => {
     const leaderboard = await Prediction.aggregate([

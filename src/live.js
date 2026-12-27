@@ -112,7 +112,12 @@ export function useLive() {
         ws.onmessage = (e) => {
           const m = JSON.parse(e.data)
           if (m.type === 'ball' && m.seq > since) {
-            if (m.seq !== since + 1) return ws.close()
+            if (m.seq !== since + 1) {
+              // Cursor predates retained history. Request a fresh scorecard.
+              since = 0
+              ws.onmessage = null
+              return ws.close()
+            }
             since = m.seq
             set((old) => [...old.slice(-239), m])
           }

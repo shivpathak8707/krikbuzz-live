@@ -2,6 +2,23 @@
 
 A simulated India vs Australia T20 match for AccioJob India AI Open Round 2. All play, results and lineups are fictional. React, Vite and Tailwind run on top of Express, native ws and Mongoose.
 
+## Submit today with Render Free and Atlas Free
+
+The default [render.yaml](render.yaml) defines **one Free Docker web service**. No private service, disk, managed Render database, worker or scheduled job is included. The separate [render.paid.yaml](render.paid.yaml) is an archived paid alternative. Do not apply it for this setup.
+
+1. In MongoDB Atlas create a project and a **Free (M0)** cluster. Choose Singapore if offered or a nearby free region. Skip sample data. Under Database Access create a dedicated password user with only readWrite on the krikbuzz database. Save the password privately. Use Connect → Drivers → Node.js and copy the SRV URI. Set the database path to /krikbuzz before the query string, keep the options supplied by Atlas and percent-encode special characters in the user and password. The URI should start with mongodb+srv:// and use the actual cluster hostname. Keep TLS enabled.
+2. From the repository root with Node 24 and dependencies installed, generate a dedicated VAPID pair once using the private file command under Install and use the bonus features below. Keep it outside Git. Use the same keys after restarts. Have an existing free-quota Groq key ready. Use no paid add-ons or billing upgrades.
+3. In a Render Hobby workspace without a payment method, choose New → Blueprint and connect shivpathak8707/krikbuzz-live, branch main, file render.yaml. Review that exactly one web service appears on **Free** before applying. If using the manual New → Web Service flow, select Docker, Singapore, Free, root repository context, ./Dockerfile, no command overrides, health check /api/health and auto-deploy Off. Use a unique name if krikbuzz-live is unavailable. Never select a paid plan to resolve a name conflict.
+4. Supply MONGODB_URI, GROQ_API_KEY, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT (mailto: followed by a monitored address) in the Render secrets UI. The Blueprint generates JWT_SECRET once. For manual setup generate and save a random 48-byte secret in a password manager. Set PORT=10000, NODE_ENV=production, TRUST_PROXY_HOPS=1, GROQ_MODEL=openai/gpt-oss-20b and BALL_RETENTION_COUNT=36000. Leave MONGO_HOST, MONGO_APP_PASSWORD, MONGO_INITDB_ROOT_*, LOCAL_ONLY and GROQ_RETRY_AT_MS unset. Never upload the local .env file.
+5. As soon as the web service exists, open Connect → Outbound. Add **all** displayed IP ranges to Atlas Network Access → IP Access List. These addresses are shared regionally. Avoid universal access. If the first deploy cannot reach Atlas before the allowlist is active, use Manual Deploy → Deploy latest commit after Atlas reports the rules active.
+6. Open the assigned HTTPS URL and check /api/health for {"status":"ok"}. Confirm the sequence at /api/matches advances and browser DevTools shows a secure /ws connection. Use a fresh fan signup for judging. An external uptime monitor may issue unauthenticated GET /api/health. This repository has no login pinger or keep-awake job.
+
+**Cold starts and limits.** Render Free sleeps after 15 minutes without inbound traffic. Incoming HTTP requests or WebSocket messages count. A new visit wakes the process and can take about a minute. While asleep no deliveries or notifications are produced. On startup Atlas supplies the last stored state. The simulator continues from the next sequence without inventing deliveries for elapsed downtime. Open the app shortly before judging. Keep within Render's shared free hours, bandwidth and build minutes, Atlas limits and Groq free quotas. Without billing, quota exhaustion can suspend service or builds. Free hosting has no always-on guarantee.
+
+**Storage.** Atlas Free limits combined uncompressed BSON and indexes to 0.5 GB. The Blueprint retains at least 36,000 recent deliveries (about 25 hours of normal running), the active round and any round crossing the boundary. A development sample of 1,000 simulated deliveries measured about 3 KB per document at the high end, roughly 108 MB for 36,000 before indexes. This is an estimate. Set BALL_RETENTION_COUNT to 240–36000 to adjust the protected window. A blank value or 0 disables cleanup for legacy installations. Lowering it permanently removes eligible older completed rounds. Export history first if required. Chat, accounts, predictions, scores and subscriptions are preserved. Monitor Atlas data and index usage, especially beyond 350 MB. No finite storage limit can guarantee indefinite retention of unlimited fan activity. Use a dedicated empty Free cluster for the demo.
+
+See [Render Free limits](https://render.com/docs/free), [Render outbound addresses](https://render.com/docs/outbound-ip-addresses), [Atlas Free setup](https://www.mongodb.com/docs/atlas/tutorial/deploy-free-tier-cluster/) and [Atlas limits](https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/).
+
 ## Run locally with Node 24
 
 From the repository root in PowerShell, run
@@ -82,9 +99,9 @@ node --input-type=module -e "import {generateVAPIDKeys} from 'web-push';import {
 
 To verify actual device delivery, enable alerts and background the app for a simulated wicket. Check for one notification showing the dismissed batter and updated team score. Disable alerts and check the next wicket. Automated tests use a local transport and synthetic browser events, so they do not certify remote push delivery or microphone hardware.
 
-## Render handoff
+## Archived paid Render alternative
 
-[render.yaml](render.yaml) is an unapplied Blueprint. Applying it provisions paid resources. Use only after deployment approval. Keep the repository root as the build context for both services, branch main, workspace shared, region Singapore, one instance per service, auto-deploy off. Do not connect pull request previews to the production database.
+[render.paid.yaml](render.paid.yaml) is an unapplied paid Blueprint. Applying it provisions paid resources. Use only after deployment approval. Keep the repository root as the build context for both services, branch main, workspace shared, region Singapore, one instance per service, auto-deploy off. Do not connect pull request previews to the production database.
 
 | Setting | Web | Database |
 |---|---|---|
@@ -111,7 +128,7 @@ Render references include [MongoDB disks](https://render.com/docs/deploy-mongodb
 | GET /api/health | Returns {"status":"ok"} for process liveness |
 | POST /api/auth/signup and /api/auth/login | email and password, plus name at signup. Return token and user. Signup ignores role. |
 | GET /api/matches | Includes demo with live scorecards and next target |
-| GET /api/matches/:id/balls?since=N | All later deliveries in ascending order under balls |
+| GET /api/matches/:id/balls?since=N | All retained later deliveries in ascending order under balls |
 | WS /ws?matchId=demo&since=N | Replay followed by live ball messages with integer seq. Commentary follows separately. |
 | POST /api/matches/:id/predictions | Bearer, innings, over and bucket. Optional round protects against stale picks. Unique until reset. Awards 10/3/0. |
 | GET /api/matches/:id/leaderboard | Top 50 settled totals across rounds |
