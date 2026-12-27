@@ -2,6 +2,23 @@
 
 A simulated India vs Australia T20 match for AccioJob India AI Open Round 2. All play, results and lineups are fictional. React, Vite and Tailwind run on top of Express, native ws and Mongoose.
 
+## Evaluator login
+
+Open [Krikbuzz Live](https://krikbuzz-live-21lz.onrender.com) and select **Sign in**. This public, disposable fan account is for the hosted demo only. It has no administrator privileges.
+
+| Field | Value |
+|---|---|
+| Email | `krikbuzz-evaluator-cb477e881c@example.com` |
+| Password | `gLyohvc43gqXoRcuCWxzZ4o1` |
+
+1. Choose a runs bucket in **Predict the over** and select **Lock prediction**. If another judge has already predicted, wait for the next over.
+2. Open **Fan chat** and send a short cricket message.
+3. In **Ask the Match**, try "Who is the top scorer?" or "What is the current run rate?"
+
+The account, predictions and chat history are shared. Keep personal information out of chat and never reuse this password.
+
+See the [AI usage log](AI_USAGE.md) for development assistance and verification details.
+
 ## Submit today with Render Free and Atlas Free
 
 The default [render.yaml](render.yaml) defines **one Free Docker web service**. No private service, disk, managed Render database, worker or scheduled job is included. The separate [render.paid.yaml](render.paid.yaml) is an archived paid alternative. Do not apply it for this setup.
@@ -11,7 +28,7 @@ The default [render.yaml](render.yaml) defines **one Free Docker web service**. 
 3. In a Render Hobby workspace without a payment method, choose New → Blueprint and connect shivpathak8707/krikbuzz-live, branch main, file render.yaml. Review that exactly one web service appears on **Free** before applying. If using the manual New → Web Service flow, select Docker, Singapore, Free, root repository context, ./Dockerfile, no command overrides, health check /api/health and auto-deploy Off. Use a unique name if krikbuzz-live is unavailable. Never select a paid plan to resolve a name conflict.
 4. Supply MONGODB_URI, GROQ_API_KEY, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT (mailto: followed by a monitored address) in the Render secrets UI. The Blueprint generates JWT_SECRET once. For manual setup generate and save a random 48-byte secret in a password manager. Set PORT=10000, NODE_ENV=production, TRUST_PROXY_HOPS=1, GROQ_MODEL=openai/gpt-oss-20b, GROQ_COMMENTARY_MODEL=qwen/qwen3.8-27b, GROQ_ASK_MODEL=openai/gpt-oss-120b and BALL_RETENTION_COUNT=36000. Leave MONGO_HOST, MONGO_APP_PASSWORD, MONGO_INITDB_ROOT_*, LOCAL_ONLY and GROQ_RETRY_AT_MS unset. Never upload the local .env file.
 5. As soon as the web service exists, open Connect → Outbound. Add **all** displayed IP ranges to Atlas Network Access → IP Access List. These addresses are shared regionally. Avoid universal access. If the first deploy cannot reach Atlas before the allowlist is active, use Manual Deploy → Deploy latest commit after Atlas reports the rules active.
-6. Open the assigned HTTPS URL and check /api/health for {"status":"ok"}. Confirm the sequence at /api/matches advances and browser DevTools shows a secure /ws connection. Use a fresh fan signup for judging. An external uptime monitor may issue unauthenticated GET /api/health. This repository has no login pinger or keep-awake job.
+6. Open the assigned HTTPS URL and check /api/health for {"status":"ok"}. Confirm the sequence at /api/matches advances and browser DevTools shows a secure /ws connection. Use the evaluator login above for judging. An external uptime monitor may issue unauthenticated GET /api/health. This repository has no login pinger or keep-awake job.
 
 **Cold starts and limits.** Render Free sleeps after 15 minutes without inbound traffic. Incoming HTTP requests or WebSocket messages count. A new visit wakes the process and can take about a minute. While asleep no deliveries or notifications are produced. On startup Atlas supplies the last stored state. The simulator continues from the next sequence without inventing deliveries for elapsed downtime. Open the app shortly before judging. Keep within Render's shared free hours, bandwidth and build minutes, Atlas limits and Groq free quotas. Without billing, quota exhaustion can suspend service or builds. Free hosting has no always-on guarantee.
 
@@ -31,7 +48,7 @@ npm.cmd run local
 
 Open http://127.0.0.1:3000. No keys are required. The local launcher uses a real MongoDB 7.0.24 process bound to loopback, downloads its binary on first use (about 600 MB on Windows), and stores the database and generated JWT secret in ignored .local/. Stop with Ctrl+C. Keep .local private. This launcher overrides MONGODB_URI and is for local use only.
 
-Select **Sign in → New fan? Create an account**. Use a separate test address you control, a non-sensitive display name and a unique password of 8 or more characters (72 bytes maximum). There are no seeded credentials. To exercise the admin endpoint in a managed development database, create an account first, then as database operator run the following in mongosh against the app database using that account's normalized email.
+Select **Sign in → New fan? Create an account**. Use a separate test address you control, a non-sensitive display name and a unique password of 8 or more characters (72 bytes maximum). The hosted evaluator account is not seeded in local databases. To exercise the admin endpoint in a managed development database, create an account first, then as database operator run the following in mongosh against the app database using that account's normalized email.
 
 ```js
 db.users.updateOne({email:"your-account@example.org"},{$set:{role:"admin"}})
