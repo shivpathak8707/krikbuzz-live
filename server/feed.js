@@ -1,6 +1,5 @@
 ﻿import { retention } from './retention.js'
 import { batchCommentary } from './batch.js'
-import { groq } from './groq.js'
 import { notifyWicket } from './push.js'
 import { WebSocketServer } from 'ws'
 import { Ball, Prediction } from './db.js'
@@ -38,6 +37,12 @@ export async function feed(server, provider, config) {
     const high = last?.seq ?? 0
     if (q.get('matchId') !== 'demo' || seq < 0 || seq > high)
       return ws.close(1008)
+    viewers.add(ws)
+    if (viewers.size === 1) startViewing()
+    ws.once('close', () => {
+      viewers.delete(ws)
+      if (!viewers.size) stopViewing()
+    })
     ws.alive = true
     ws.on('pong', () => (ws.alive = true))
     const release = history.protect(seq)
@@ -92,14 +97,55 @@ export async function feed(server, provider, config) {
     )
     emit({ type: 'leaderboard' })
   }
-  const liveProvider =
-    provider === groq && process.env.GROQ_API_KEY
-      ? batchCommentary(provider)
-      : provider
-  async function annotate(ball, model = provider) {
-    const result = await commentary(ball, model)
-    await Ball.updateOne({ seq: ball.seq }, { $set: result })
-    emit({ type: 'commentary', seq: ball.seq, ...result })
+
+  const viewers = new Set()
+  const active = () =>
+    [...viewers].some((ws) => ws.readyState === 1 && ws.alive)
+  const batch = batchCommentary(provider, { active })
+  const queued = new Set()
+  let warmTimer,
+    session = 0
+  function startViewing() {
+    const current = ++session
+    // Debounce probes and reconnect storms. Include recent unenhanced deliveries.
+    warmTimer = setTimeout(async () => {
+      if (!active() || session !== current) return
+      try {
+        const recent = await Ball.find({
+          seq: { $gt: last.seq - 3 },
+          source: { $ne: 'Groq' },
+        })
+          .sort({ seq: 1 })
+          .lean()
+        if (!active() || session !== current) return
+        for (const ball of recent) enhance(ball)
+        batch.flush()
+      } catch {
+        console.warn('Viewer warmup unavailable')
+      }
+    }, 1200)
+  }
+  function stopViewing() {
+    session++
+    clearTimeout(warmTimer)
+    batch.cancel()
+  }
+  function enhance(ball) {
+    if (!active() || queued.has(ball.seq) || ball.source === 'Groq') return
+    queued.add(ball.seq)
+    annotate(ball, batch)
+      .catch(() => console.warn('Commentary upgrade unavailable'))
+      .finally(() => queued.delete(ball.seq))
+  }
+  async function annotate(ball, model) {
+    const result = await commentary(ball, model || (async () => null))
+    if (model && result.source !== 'Groq') return
+    const updated = await Ball.updateOne(
+      { seq: ball.seq, source: { $ne: 'Groq' } },
+      { $set: result },
+    )
+    if (updated.modifiedCount)
+      emit({ type: 'commentary', seq: ball.seq, ...result })
   }
   // Repair interrupted commentary jobs independently from live delivery.
   async function repair() {
@@ -149,7 +195,8 @@ export async function feed(server, provider, config) {
           .then(() => notifyWicket(wicket, config))
           .catch(() => console.warn('Push dispatch failed'))
       }
-      annotate(last, liveProvider).catch(console.error)
+      annotate(last).catch(() => console.warn('Local commentary write failed'))
+      enhance(last)
       if (last.seq % 120 === 0 || last.state.result) history.schedule(last)
       if (last.closed) {
         pending = last
@@ -166,6 +213,7 @@ export async function feed(server, provider, config) {
     current: () => last,
     protectHistory: history.protect,
     stop() {
+      stopViewing()
       clearInterval(pulse)
       for (const ws of sockets.clients) ws.terminate()
       sockets.close()

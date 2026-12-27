@@ -9,7 +9,7 @@ The default [render.yaml](render.yaml) defines **one Free Docker web service**. 
 1. In MongoDB Atlas create a project and a **Free (M0)** cluster. Choose Singapore if offered or a nearby free region. Skip sample data. Under Database Access create a dedicated password user with only readWrite on the krikbuzz database. Save the password privately. Use Connect → Drivers → Node.js and copy the SRV URI. Set the database path to /krikbuzz before the query string, keep the options supplied by Atlas and percent-encode special characters in the user and password. The URI should start with mongodb+srv:// and use the actual cluster hostname. Keep TLS enabled.
 2. From the repository root with Node 24 and dependencies installed, generate a dedicated VAPID pair once using the private file command under Install and use the bonus features below. Keep it outside Git. Use the same keys after restarts. Have an existing free-quota Groq key ready. Use no paid add-ons or billing upgrades.
 3. In a Render Hobby workspace without a payment method, choose New → Blueprint and connect shivpathak8707/krikbuzz-live, branch main, file render.yaml. Review that exactly one web service appears on **Free** before applying. If using the manual New → Web Service flow, select Docker, Singapore, Free, root repository context, ./Dockerfile, no command overrides, health check /api/health and auto-deploy Off. Use a unique name if krikbuzz-live is unavailable. Never select a paid plan to resolve a name conflict.
-4. Supply MONGODB_URI, GROQ_API_KEY, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT (mailto: followed by a monitored address) in the Render secrets UI. The Blueprint generates JWT_SECRET once. For manual setup generate and save a random 48-byte secret in a password manager. Set PORT=10000, NODE_ENV=production, TRUST_PROXY_HOPS=1, GROQ_MODEL=openai/gpt-oss-20b and BALL_RETENTION_COUNT=36000. Leave MONGO_HOST, MONGO_APP_PASSWORD, MONGO_INITDB_ROOT_*, LOCAL_ONLY and GROQ_RETRY_AT_MS unset. Never upload the local .env file.
+4. Supply MONGODB_URI, GROQ_API_KEY, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT (mailto: followed by a monitored address) in the Render secrets UI. The Blueprint generates JWT_SECRET once. For manual setup generate and save a random 48-byte secret in a password manager. Set PORT=10000, NODE_ENV=production, TRUST_PROXY_HOPS=1, GROQ_MODEL=openai/gpt-oss-20b, GROQ_COMMENTARY_MODEL=qwen/qwen3.8-27b, GROQ_ASK_MODEL=openai/gpt-oss-120b and BALL_RETENTION_COUNT=36000. Leave MONGO_HOST, MONGO_APP_PASSWORD, MONGO_INITDB_ROOT_*, LOCAL_ONLY and GROQ_RETRY_AT_MS unset. Never upload the local .env file.
 5. As soon as the web service exists, open Connect → Outbound. Add **all** displayed IP ranges to Atlas Network Access → IP Access List. These addresses are shared regionally. Avoid universal access. If the first deploy cannot reach Atlas before the allowlist is active, use Manual Deploy → Deploy latest commit after Atlas reports the rules active.
 6. Open the assigned HTTPS URL and check /api/health for {"status":"ok"}. Confirm the sequence at /api/matches advances and browser DevTools shows a secure /ws connection. Use a fresh fan signup for judging. An external uptime monitor may issue unauthenticated GET /api/health. This repository has no login pinger or keep-awake job.
 
@@ -51,7 +51,9 @@ Copy .env.example to .env and set the following values. Generate a random JWT si
 | MONGODB_URI | Persistent MongoDB URI including database name. Defaults to mongodb://127.0.0.1:27017/krikbuzz. Use authentication and TLS for externally hosted MongoDB. See the private network limitations below. |
 | PORT | Express port, default 3000. Compose maps this host port to 3000. |
 | GROQ_API_KEY | Optional. Enables Groq moderation and grounded commentary and highlight selection. |
-| GROQ_MODEL | Optional model ID, default openai/gpt-oss-20b. Choose a model available to your account. |
+| GROQ_COMMENTARY_MODEL | qwen/qwen3.8-27b for live commentary, reasoning disabled. |
+| GROQ_ASK_MODEL | openai/gpt-oss-120b for grounded answer selection and innings recaps. |
+| GROQ_MODEL | Legacy model and moderation model, default openai/gpt-oss-20b. An unset workload model inherits this setting. |
 | VAPID_PUBLIC_KEY | Public application server key used by the browser. |
 | VAPID_PRIVATE_KEY | Matching secret signing key for Web Push. Keep server-side only. |
 | VAPID_SUBJECT | Contact URI such as mailto:ops@example.org. Set a monitored address. |
@@ -64,7 +66,7 @@ Run `npm run dev` with MongoDB available and PORT=3000. Vite proxies /api and /w
 
 - [x] Persistent match, innings reset, batting/bowling, extras, replay, commentary and fan UI.
 - [x] Fan/admin authorization, chat, Ask, predictions and all-round leaderboard.
-- [x] Optional three-highlight innings recap. Commentary and recap use constrained selection or labeled rules. Ask uses only deterministic supported intents.
+- [x] Optional three-highlight innings recap. Commentary and recap use constrained selection or labeled rules. Ask computes supported statistics locally and can use Groq to choose between verified phrasings.
 - [x] `npm test` runs scoring tests, API integration, restart, reconnect and 50-client checks using an isolated temporary MongoDB and injected mock providers. It never connects to your configured database.
 - [x] `npm run build` then `npm run smoke` uses installed Microsoft Edge and a temporary database. It checks three viewport widths and fan flows.
 - [ ] Production capacity testing and deployment remain pending. Redis is omitted.
@@ -82,7 +84,13 @@ For hosting, build with `docker build -t krikbuzz-live .` and configure a single
 
 Both server launchers resolve the root .env by module path. Existing process variables take precedence. Restart after changing configuration. Use node verify-groq.js for an opt-in integration check that spends a few Groq requests with synthetic chat and an isolated MongoDB. It validates grounded Ask responses locally, two moderation verdicts, recap selection, and a persisted commentary update over WebSocket. No real fan history is needed.
 
-Groq commentary uses model-composed lines from verified delivery phrases. Rule-based indicates a local fallback. Existing commentary remains unchanged. HTTP errors produce status-only warnings. A 404 can indicate an unavailable model. On 429 the service honors Retry-After or waits 60 seconds. At the normal simulator cadence the four-delivery batches use about six commentary requests per minute, down from 24. The first item can wait eight seconds for a batch plus provider latency. The score is broadcast immediately. Incomplete responses, timeouts, rate limits and validation failures are logged separately without model content or credentials. Quotas can cause fallback even with a valid key.
+For an **existing Render service**, set GROQ_COMMENTARY_MODEL=qwen/qwen3.8-27b and GROQ_ASK_MODEL=openai/gpt-oss-120b in Environment. Keep the existing key, GROQ_MODEL, database URI, JWT and VAPID entries. Leave GROQ_RETRY_AT_MS blank unless deliberately applying a global pause. Save changes without deploying, then manually deploy the latest main commit on the same service. No database migration or reset is needed.
+
+A valid guest or signed-in demo WebSocket enables commentary. Health checks, startup repair and an empty audience use no Groq commentary calls. Scores and local lines appear immediately. After a short connection debounce, up to three recent deliveries can receive a Groq upgrade. Subsequent batches cover 11 deliveries or 28 seconds, whichever happens first. Only validated model lines receive the Groq label. Disconnecting the last viewer discards pending work.
+
+The MongoDB ledger caps each model at 90 requests and 180,000 estimated tokens per rolling day, 8 requests and 7,000 estimated tokens per rolling minute. It holds back 15 question slots and 10 recap slots per day and one each per minute. With only commentary on a model this permits up to 65 batches per rolling day, roughly 29 minutes of continuous viewing at full batch size. Smaller batches, safety margins and other organization traffic can reduce coverage. The first deployment cannot infer previous consumption until Groq returns headers. Rate limits pause only the affected model. Never rotate keys to work around a limit. The simulator and deterministic answers continue.
+
+The opt-in verification script consumes real organization quota outside the deployed ledger. Run it sparingly. Regular tests use no external Groq calls. See [Groq limits](https://console.groq.com/docs/rate-limits) and [reasoning controls](https://console.groq.com/docs/reasoning).
 
 ## Install and use the bonus features
 

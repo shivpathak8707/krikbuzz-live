@@ -23,6 +23,10 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
+      - key: GROQ_COMMENTARY_MODEL
+        value: qwen/qwen3.8-27b
+      - key: GROQ_ASK_MODEL
+        value: openai/gpt-oss-120b
       - key: GROQ_MODEL
         value: openai/gpt-oss-20b
       - key: GROQ_API_KEY

@@ -27,8 +27,8 @@ try {
   let classifications = 0
   app = await createApp(
     randomBytes(32).toString('hex'),
-    async (prompt, data) => {
-      const output = await groq(prompt, data)
+    async (prompt, data, ...rest) => {
+      const output = await groq(prompt, data, ...rest)
       if (prompt.startsWith('Classify') && /^(SAFE|BLOCK)[.]?$/i.test(output))
         classifications++
       return output
@@ -91,6 +91,10 @@ try {
   for (let i = 0; i < 160 && !events.some((e) => e.type === 'commentary'); i++)
     await sleep(50)
   assert.equal(events.find((e) => e.seq === ball.seq)?.type, 'ball')
+  for (let i = 0; i < 180; i++) {
+    if (await Ball.exists({ seq: ball.seq, source: 'Groq' })) break
+    await sleep(50)
+  }
   const stored = await Ball.findOne({ seq: ball.seq })
   assert.equal(stored.source, 'Groq')
   assert.ok(

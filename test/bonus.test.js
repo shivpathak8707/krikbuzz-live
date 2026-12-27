@@ -22,7 +22,7 @@ test('batch uses a single call for four jobs, validates each and flushes partial
         rows.map((row, i) => (i === 2 ? 'Fake score' : row.join(' - '))),
       )
     },
-    { wait: 25 },
+    { size: 4, wait: 25 },
   )
   const results = await Promise.all(
     [1, 2, 'W', 4].map((kind) => commentary(delivery(null, kind), model)),

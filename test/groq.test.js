@@ -8,6 +8,7 @@ test('Groq honors retry-after, recovers, and never logs request secrets', async 
     time = 0
   const warnings = []
   const call = createGroq({
+    ledger: { reserve: async () => ({ id: 1 }), finish: async () => {} },
     env: { GROQ_API_KEY: 'mock-secret' },
     now: () => time,
     warn: (s) => warnings.push(s),

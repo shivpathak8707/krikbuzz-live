@@ -10,7 +10,7 @@ import { User, Ball, Chat, Prediction } from './db.js'
 import { pushRoutes, vapid } from './push.js'
 import { feed, cursor } from './feed.js'
 import { next, buckets } from './game.js'
-import { answer, moderate, groq, highlights } from './ai.js'
+import { groundedAnswer, moderate, groq, highlights } from './ai.js'
 
 function check(ok, status, message) {
   if (!ok) throw Object.assign(Error(message), { status })
@@ -226,9 +226,13 @@ export async function createApp(secret, provider = groq) {
     live.emit({ type: 'chat', message })
     res.json({ message })
   })
-  api.post('/ask', (req, res) =>
+  api.post('/ask', async (req, res) =>
     res.json({
-      answer: answer(live.current().state, field(req.body?.question, 240)),
+      answer: await groundedAnswer(
+        live.current().state,
+        field(req.body?.question, 240),
+        provider,
+      ),
     }),
   )
   api.post('/simulate', async (req, res) => {
