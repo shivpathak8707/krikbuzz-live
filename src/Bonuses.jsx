@@ -14,6 +14,17 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   })
 }
 
+function matchesPushKey(sub, publicKey) {
+  const key = sub.options?.applicationServerKey
+  if (!key) return false
+  return (
+    btoa(String.fromCharCode(...new Uint8Array(key)))
+      .replaceAll('+', '-')
+      .replaceAll('/', '_')
+      .replace(/=+$/, '') === publicKey
+  )
+}
+
 export function DeviceControls({ requireUser }) {
   const [install, setInstall] = useState(!!installEvent),
     [subscription, setSub] = useState(null),
@@ -24,16 +35,58 @@ export function DeviceControls({ requireUser }) {
     'PushManager' in window &&
     'serviceWorker' in navigator &&
     'Notification' in window
+  const signedIn = !!sessionStorage.token
   useEffect(() => {
     const ready = () => setInstall(true)
     window.addEventListener('install-ready', ready)
-    if (capable)
-      navigator.serviceWorker.ready
-        .then((r) => r.pushManager.getSubscription())
-        .then(setSub)
-        .catch(() => {})
     return () => window.removeEventListener('install-ready', ready)
   }, [])
+  useEffect(() => {
+    if (!capable) return
+    let cancelled = false
+    async function sync() {
+      const reg = await navigator.serviceWorker.ready
+      const sub = await reg.pushManager.getSubscription()
+      if (cancelled || !sub) return
+      // Browser permission survives server-side expiry and VAPID key changes.
+      if (Notification.permission !== 'granted') return
+      if (!signedIn) {
+        setSub(sub)
+        return
+      }
+      const { publicKey } = await api('/push/key')
+      if (cancelled) return
+      if (!publicKey || !matchesPushKey(sub, publicKey)) {
+        setSub(null)
+        show('Wicket alerts need to be enabled again.')
+        return
+      }
+      setBusy(true)
+      await api('/push', { ...sub.toJSON(), enabled: true })
+      if (!cancelled) {
+        setSub(sub)
+        show('')
+      }
+    }
+    function refresh() {
+      sync()
+        .catch(() => {
+          if (!cancelled)
+            show(
+              'Could not sync wicket alerts. Check your connection and try again.',
+            )
+        })
+        .finally(() => {
+          if (!cancelled) setBusy(false)
+        })
+    }
+    refresh()
+    window.addEventListener('online', refresh)
+    return () => {
+      cancelled = true
+      window.removeEventListener('online', refresh)
+    }
+  }, [capable, signedIn])
   async function toggle() {
     if (!subscription && !requireUser()) return
     setBusy(true)
@@ -55,6 +108,9 @@ export function DeviceControls({ requireUser }) {
       if (!publicKey) throw Error('Wicket alerts need server configuration.')
       const reg = await navigator.serviceWorker.getRegistration()
       if (!reg?.active) throw Error('Reload once the app finishes installing.')
+      const existing = await reg.pushManager.getSubscription()
+      if (existing && !matchesPushKey(existing, publicKey))
+        await existing.unsubscribe()
       const sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: publicKey,
@@ -63,7 +119,8 @@ export function DeviceControls({ requireUser }) {
         await api('/push', { ...sub.toJSON(), enabled: true })
         setSub(sub)
       } catch (e) {
-        await sub.unsubscribe()
+        if (!existing || existing.endpoint !== sub.endpoint)
+          await sub.unsubscribe()
         throw e
       }
     } catch (e) {

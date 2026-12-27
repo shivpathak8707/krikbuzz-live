@@ -88,19 +88,32 @@ try {
 
   // Simulate permission and push-service registration without contacting a push gateway.
   await page.evaluate(() => {
+    Object.defineProperty(Notification, 'permission', { value: 'granted' })
     Notification.requestPermission = async () => 'granted'
+    PushManager.prototype.getSubscription = async () => window.testPush || null
     PushManager.prototype.subscribe = async function (options) {
       if (!options.userVisibleOnly || !options.applicationServerKey)
         throw Error('Missing VAPID')
       const endpoint = 'https://fcm.googleapis.com/fcm/send/test-browser'
-      return {
+      const key = options.applicationServerKey
+        .replaceAll('-', '+')
+        .replaceAll('_', '/')
+      return (window.testPush = {
+        options: {
+          applicationServerKey: Uint8Array.from(atob(key), (c) =>
+            c.charCodeAt(0),
+          ).buffer,
+        },
         endpoint,
         toJSON: () => ({
           endpoint,
           keys: { p256dh: 'A'.repeat(87), auth: 'B'.repeat(22) },
         }),
-        unsubscribe: async () => true,
-      }
+        unsubscribe: async () => {
+          window.testPush = null
+          return true
+        },
+      })
     }
   })
   const alertsButton = page.getByRole('button', {
@@ -111,6 +124,21 @@ try {
   const disable = page.getByRole('button', { name: 'Turn off wicket alerts' })
   await disable.waitFor()
   assert.equal(await Subscription.countDocuments(), 1)
+  // Simulate a browser retaining its opt-in while the server record is absent.
+  await Subscription.deleteOne({})
+  const sync = page.waitForResponse(
+    (r) => r.url().endsWith('/push') && r.request().method() === 'POST',
+  )
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  assert.equal((await sync).status(), 200)
+  assert.equal(await Subscription.countDocuments(), 1)
+  await page.evaluate(() => {
+    window.testPush.options.applicationServerKey = new ArrayBuffer(65)
+    window.dispatchEvent(new Event('online'))
+  })
+  await alertsButton.waitFor()
+  await alertsButton.click()
+  await disable.waitFor()
   await disable.click()
   await page.waitForFunction(() =>
     document.querySelector('.devices [aria-pressed=false]:enabled'),
